@@ -266,11 +266,11 @@ scripts/backend.sh test realtime        # тесты сервиса на выд�
 
 **Полное демо (2 минуты): лендинг, бронь игрока, смена администратора**
 
-[demo.webm](https://github.com/user-attachments/assets/e9e00fae-cf0c-4092-8373-00e6e59ded99)
+[demo.webm](https://github.com/user-attachments/assets/77d40e03-b6e4-448b-a353-2358cd66c022)
 
 **Бронирование**
 
-[02-booking.webm](https://github.com/user-attachments/assets/c885eeed-3db7-4f45-9de2-795679da1a1f)
+[02-booking.webm](https://github.com/user-attachments/assets/10303fb3-3f78-4e72-a792-a78a44aee7fc)
 
 **Кабинет обновляется сам (WebSocket-сигналы)**
 
