@@ -3,6 +3,7 @@
 # Требуется только Docker (Node и PHP на машине не нужны).
 #   ./scripts/start.sh               — запуск
 #   ./scripts/start.sh --monitoring  — вместе с Grafana, Prometheus и Loki
+#   ./scripts/start.sh --ai          — вместе с поиском по описанию
 #   SHIFT_MODE=prod ./scripts/start.sh — строгие правила (лимиты входа и заселение за 15 минут); по умолчанию dev, см. .env.example
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,9 +16,12 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/app -w /app node:22-alpine
 export SHIFT_PROXY_CONF=nginx.prod.conf
 ./scripts/backend-init.sh
 docker compose up -d --build web static proxy
-if [[ "${1:-}" == "--monitoring" ]]; then
-  docker compose --profile monitoring up -d
-fi
+for option in "$@"; do
+  case "$option" in
+    --monitoring) docker compose --profile monitoring up -d ;;
+    --ai) bash scripts/start-ml.sh ;;
+  esac
+done
 
 port="$(grep -E '^SHIFT_HTTP_PORT=' .env | cut -d= -f2-)"
 grafana="$(grep -E '^GRAFANA_PASSWORD=' .env | cut -d= -f2-)"
@@ -34,7 +38,7 @@ cat <<INFO
 Тестовые аккаунты (создаются только локально):
   Администратор   admin@shift.local   пароль ShiftDemo2026!
   Игрок           player@shift.local  пароль ShiftDemo2026!
-  Владелец        owner@shift.local   пароль ShiftDemo2026! (права админа + раздел «Жалобы»)
+  Владелец        owner@shift.local   пароль ShiftDemo2026! (права админа и «Жалобы»)
 
 Grafana (с --monitoring): http://localhost:3038/  логин admin  пароль ${grafana}
 Остановить: docker compose --profile monitoring down   (данные сохраняются)

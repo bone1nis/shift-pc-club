@@ -5,6 +5,7 @@ Browser → nginx proxy → Nuxt site / Vue admin
                    ├→ Identity API → shift_identity
                    ├→ Club API → shift_club
                    ├→ Booking API → shift_booking
+                   │     └→ FastAPI + Qwen на хосте (поиск по описанию)
                    ├→ Realtime API → shift_realtime
                    └→ Reverb (WebSocket /app) ← realtime-worker
                          ↕ RabbitMQ events
@@ -12,6 +13,8 @@ Browser → nginx proxy → Nuxt site / Vue admin
 ```
 
 Nginx даёт единый origin: сайт `/`, админка `/admin/`, API `/api/auth/`, `/api/club/`, `/api/booking/`, `/api/realtime/`, WebSocket `/app`, документация `/docs/`, Storybook `/storybook/`. Внутренние маршруты API закрыты на proxy и требуют внутренний токен при межсервисном вызове.
+
+Booking передаёт запрос пользователя и условия диалога локальному ML-сервису. Qwen возвращает разобранные условия или уточняющий вопрос. Доступность мест, стоимость и подтверждение рассчитывает Booking. Сервис Qwen подключается отдельно и используется в поиске по описанию на сайте. [Схема запросов](/developer/services/booking#поиск-мест-по-описанию).
 
 Identity выдаёт краткоживущий JWT access token и отдельный вращаемый refresh cookie с HttpOnly; изменяющие запросы проходят CSRF-проверку. Приложения не сохраняют JWT в Pinia/localStorage. Проверка защищённого запроса сверяет актуальную auth-сессию в Identity; если Identity недоступен, запрос должен завершиться отказом. Администраторская роль всегда проверяется на сервере.
 

@@ -24,20 +24,21 @@ class BookingController extends Controller
         $v = $r->validate(['starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at']);
         [$s,$e] = $this->reservations->interval($v['starts_at'], $v['ends_at']);
         $this->catalog->ensureFresh();
-        $busy = DB::table('allocations')->where('active', true)->where('starts_at', '<', $e)->where('ends_at', '>', $s)->pluck('workstation_id')->all();
-        $overdue = DB::table('gaming_sessions')->whereIn('status', ['active', 'awaiting_checkout'])->where('ends_at', '<=', now())->pluck('workstation_id')->all();
-        $busy = array_merge($busy, $overdue);
+        $busy = array_merge($this->reservations->overlappingAllocations($s, $e)->pluck('workstation_id')->all(), $this->reservations->overdueWorkstationIds());
 
         return response()->json(['data' => DB::table('workstations')->orderBy('id')->get()->map(fn ($w) => ['workstation_id' => (int) $w->id, 'available' => $w->status === 'available' && ! $w->maintenance_locked && ! in_array($w->id, $busy)])]);
     }
 
     public function create(Request $r): JsonResponse
     {
-        $v = $r->validate(['workstation_ids' => 'required|array|min:1|max:20', 'workstation_ids.*' => 'required|integer|distinct|min:1', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at']);
+        $v = $r->validate(['workstation_ids' => 'required|array|min:1|max:20', 'workstation_ids.*' => 'required|integer|distinct|min:1', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at', 'expected_total_price' => 'sometimes|integer|min:0']);
         $key = (string) $r->header('Idempotency-Key');
         abort_unless(preg_match('/^[A-Za-z0-9_-]{16,128}$/D', $key) === 1, 422, 'Idempotency-Key must contain 16–128 letters, digits, hyphens or underscores.');
         $this->catalog->ensureFresh();
-        $data = $this->reservations->create((int) $r->attributes->get('actor')['id'], array_values(array_map('intval', $v['workstation_ids'])), $v['starts_at'], $v['ends_at'], $key);
+        $data = $this->reservations->create(
+            (int) $r->attributes->get('actor')['id'], array_values(array_map('intval', $v['workstation_ids'])), $v['starts_at'], $v['ends_at'], $key,
+            expectedTotal: isset($v['expected_total_price']) ? (int) $v['expected_total_price'] : null,
+        );
 
         return response()->json(['data' => $data], 201);
     }
@@ -54,7 +55,7 @@ class BookingController extends Controller
 
     public function createAdmin(Request $r): JsonResponse
     {
-        $v = $r->validate(['user_id' => 'required|integer|min:1', 'workstation_ids' => 'required|array|min:1|max:20', 'workstation_ids.*' => 'required|integer|distinct|min:1', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at']);
+        $v = $r->validate(['user_id' => 'required|integer|min:1', 'workstation_ids' => 'required|array|min:1|max:20', 'workstation_ids.*' => 'required|integer|distinct|min:1', 'starts_at' => 'required|date', 'ends_at' => 'required|date|after:starts_at', 'expected_total_price' => 'sometimes|integer|min:0']);
         $key = (string) $r->header('Idempotency-Key');
         abort_unless(preg_match('/^[A-Za-z0-9_-]{16,128}$/D', $key) === 1, 422, 'Invalid Idempotency-Key.');
         try {
@@ -66,7 +67,10 @@ class BookingController extends Controller
         abort_if($response->status() === 404, 422, 'Посетитель не найден или заблокирован.');
         abort_unless($response->successful() && $response->json('data.id') === (int) $v['user_id'], 503, 'Проверка посетителя временно недоступна.');
         $this->catalog->ensureFresh();
-        $data = $this->reservations->create((int) $v['user_id'], array_values(array_map('intval', $v['workstation_ids'])), $v['starts_at'], $v['ends_at'], $key, (int) $r->attributes->get('actor')['id']);
+        $data = $this->reservations->create(
+            (int) $v['user_id'], array_values(array_map('intval', $v['workstation_ids'])), $v['starts_at'], $v['ends_at'], $key,
+            (int) $r->attributes->get('actor')['id'], isset($v['expected_total_price']) ? (int) $v['expected_total_price'] : null,
+        );
 
         return response()->json(['data' => $data], 201);
     }
@@ -208,6 +212,9 @@ class BookingController extends Controller
         return response()->json(['data' => DB::table('audit_entries')->orderByDesc('id')->limit(100)->get()]);
     }
 
+    /**
+     * @response array{data: array{from: string, to: string, timezone: string, zone_id: int|null, bookings: int, confirmed_bookings: int, cancelled_bookings: int, no_show_bookings: int, completed_sessions: int, active_sessions: int, earned_price: int, paid_price: int, occupied_hours: float, occupancy_percent: float, outbox_pending: int, site_page_views: int, site_booking_started: int, site_visits: int, site_people_daily_sum: int}}
+     */
     public function reports(Request $request, AdminReportService $reports): JsonResponse
     {
         $values = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d', 'zone_id' => 'nullable|integer|min:1']);

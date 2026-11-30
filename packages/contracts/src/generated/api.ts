@@ -324,6 +324,7 @@ export interface BookingApi {
       "workstation_ids": Array<number>
       "starts_at": string
       "ends_at": string
+      "expected_total_price"?: number
     }
     response: {
       "data": Record<string, unknown>
@@ -494,6 +495,71 @@ export interface BookingApi {
       }>
     }
   }
+  "GET /booking-assistant": {
+    request: undefined
+    response: {
+      "data": {
+        "enabled": boolean
+      }
+    }
+  }
+  "POST /booking-assistant": {
+    request: {
+      "message"?: string
+      "previous"?: {
+        "headcount": number | null
+        "date": string | null
+        "time": string | null
+        "pending_hour": number | null
+        "duration_minutes": number | null
+        "earlier_minutes": number
+        "later_minutes": number
+        "budget_rubles": number
+        "zone_ids": Array<number>
+        "excluded_zone_ids": Array<number>
+        "seating": "together" | "row" | "prefer_together" | "split" | "any"
+        "split_first": number
+      }
+      "offered_split"?: boolean
+    }
+    response: {
+      "data": {
+        "criteria": {
+          "headcount": number | null
+          "date": string | null
+          "time": string | null
+          "pending_hour"?: number | null
+          "duration_minutes": number | null
+          "earlier_minutes": number
+          "later_minutes": number
+          "budget_rubles": number
+          "zone_ids": Array<number>
+          "excluded_zone_ids": Array<number>
+          "seating": "together" | "row" | "prefer_together" | "split" | "any"
+          "split_first": number
+        }
+        "options": Array<{
+          "starts_at": string
+          "ends_at": string
+          "zone_name": string
+          "total_price": number
+          "groups": Array<Array<{
+            "id": number
+            "name": string
+          }>>
+        }>
+        "split_offer": Array<number> | null
+        "clarification": string | null
+        "alternative"?: {
+          "zone_id": number
+          "zone_name": string
+          "starts_at": string
+          "ends_at": string
+          "total_price": number
+        } | null
+      }
+    }
+  }
   "GET /bookings": {
     request: undefined
     response: {
@@ -505,6 +571,7 @@ export interface BookingApi {
       "workstation_ids": Array<number>
       "starts_at": string
       "ends_at": string
+      "expected_total_price"?: number
     }
     response: {
       "data": Record<string, unknown>

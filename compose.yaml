@@ -119,6 +119,8 @@ services:
       DB_DATABASE: shift_booking
       DB_USERNAME: booking
       DB_PASSWORD: ${BOOKING_DB_PASSWORD}
+      PHP_CLI_SERVER_WORKERS: '4'
+      BOOKING_ML_URL: ${BOOKING_ML_URL:-}
     volumes:
       - ./services/booking:/app
       - ./.runtime/keys/jwt-public.pem:/run/secrets/jwt-public.pem:ro

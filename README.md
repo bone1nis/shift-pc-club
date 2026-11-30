@@ -2,7 +2,7 @@
 
 # 🎮 SHIFT PC Club
 
-**Бронирование и управление компьютерным клубом: от выбора места на схеме зала до смены администратора и закрытых жалоб владельцу.**
+**Бронирование и управление компьютерным клубом. Игроки выбирают места на схеме, по фильтрам или через чат с Qwen. Администратор управляет сменой, владелец получает отчёты и закрытые жалобы.**
 
 [![Quality](https://github.com/bone1nis/shift-pc-club/actions/workflows/quality.yml/badge.svg)](https://github.com/bone1nis/shift-pc-club/actions/workflows/quality.yml)
 ![Nuxt 4](https://img.shields.io/badge/Nuxt-4-00DC82?logo=nuxt&logoColor=white)
@@ -42,13 +42,14 @@ flowchart LR
   N --> K[Booking]
   N --> R[Realtime]
   N -. WebSocket .-> V[Reverb]
+  K -. "разбор запроса по описанию" .-> M["Qwen · FastAPI (опционально)"]
   C & K -- события --> Q[(RabbitMQ)]
   Q --> R --> V
 ```
 
 ## С чего начать читать
 
-Сначала поднимите проект: `./scripts/start.sh`, затем http://localhost:8088/. Дальше выберите свою роль.
+Выберите [способ запуска для своей системы](#быстрый-старт-всё-одной-командой-в-docker) и откройте http://localhost:8088/.
 
 ### 🎨 Фронтенд
 
@@ -69,6 +70,7 @@ pnpm test:coverage
 - **Код:** `services/{identity,club,booking,realtime}`. Путь запроса: `routes/api.php` → `Controllers` → `Services`. Тесты: `tests/Feature`.
 - **Почитать:** [Сервисы backend](docs/developer/services/index.md), [Outbox и inbox](docs/developer/events.md), [ADR](docs/adr/index.md).
 - **Интересное:** `booking/app/Services/ReservationService.php` (бронь одной транзакцией), `Outbox.php` и `EventHandler.php` (outbox и inbox), `services/realtime` (Reverb и права на каналы).
+- **Поиск по описанию:** `services/ml` (Python, FastAPI, Qwen3-1.7B с адаптером LoRA) и [интеграция с Booking](docs/developer/services/booking.md#поиск-мест-по-описанию).
 - **Полезно:** [Mailpit](http://localhost:8028/) (письма), [RabbitMQ](http://localhost:15678/) (очереди).
 - **Проверка:**
 
@@ -111,7 +113,8 @@ pnpm test:coverage
 **Для игрока** (`apps/web`)
 
 - Лендинг с анимациями, галереей, тарифами и контактами; SEO и PWA.
-- Бронирование: собственный календарь, схема зала с выбором места, итог с расчётом стоимости на сервере.
+- Бронирование с календарём и схемой зала. В выдаче можно менять время, длительность и зал, искать ПК по названию или характеристикам, листать по восемь мест и открыть карточку выбранного ПК.
+- Поиск по описанию с дообученной Qwen. Чат понимает разговорные запросы и опечатки, уточняет неоднозначное время и показывает свободные места с ценами. Выбранный вариант можно подтвердить из чата. [Запуск Qwen](#поиск-мест-по-описанию-с-qwen).
 - Регистрация, вход, восстановление пароля; кабинет с бронями, историей посещений и профилем.
 - Чат брони для компании (с модерацией и секретными сообщениями) и жалобы или отзывы владельцу с E2E-шифрованием.
 
@@ -262,15 +265,17 @@ scripts/backend.sh test realtime        # тесты сервиса на выд�
 
 ## Видеодемо
 
-Короткие фрагменты реального прохода по стенду, 1080p, 60 к/с. Полный проход на две минуты — в первом ролике ниже.
+Записи работы локального стенда в 1080p.
 
 **Полное демо (2 минуты): лендинг, бронь игрока, смена администратора**
 
 [demo.webm](https://github.com/user-attachments/assets/77d40e03-b6e4-448b-a353-2358cd66c022)
 
-**Бронирование**
+**Обычное бронирование**
 
 [02-booking.webm](https://github.com/user-attachments/assets/10303fb3-3f78-4e72-a792-a78a44aee7fc)
+
+<!-- Сюда вставить вложения GitHub для 07-booking-ai.webm (поиск с Qwen и подтверждение брони) и 08-admin-interface.webm (минутный обзор админки). -->
 
 **Кабинет обновляется сам (WebSocket-сигналы)**
 
@@ -317,14 +322,14 @@ scripts/backend.sh test realtime        # тесты сервиса на выд�
 
 ## Быстрый старт: всё одной командой в Docker
 
-Нужен только Docker (Node, PHP и pnpm на машине не требуются):
+Для сайта, админки, документации и обычного бронирования нужен запущенный Docker с Compose v2. Node, PHP и pnpm берутся из контейнеров. В корне проекта выполните:
 
 ```sh
-./scripts/start.sh               # сайт, админка, документация, API, брокер и базы
-./scripts/start.sh --monitoring  # то же плюс Grafana, Prometheus и Loki
+./scripts/start.sh               # основной стек
+./scripts/start.sh --monitoring  # основной стек и Grafana, Prometheus, Loki
 ```
 
-Скрипт сам создаёт `.env` с секретами и ключи JWT, ставит зависимости в контейнерах, применяет миграции, заполняет демо-данные и запускает воркеры. В конце он печатает адреса и учётные данные. Повторный запуск безопасен: существующие секреты и данные сохраняются.
+Скрипт создаёт `.env` и ключи JWT, ставит зависимости в контейнерах, применяет миграции, добавляет демо-данные и запускает воркеры. Затем откройте [сайт](http://localhost:8088/), [админку](http://localhost:8088/admin/) или [руководства](http://localhost:8088/docs/). Повторный запуск сохраняет существующие секреты и данные.
 
 **Тестовые аккаунты** (создаются только локально):
 
@@ -335,6 +340,49 @@ scripts/backend.sh test realtime        # тесты сервиса на выд�
 | Владелец      | `owner@shift.local`  | `ShiftDemo2026!` | http://localhost:8088/admin/ |
 
 **Режим запуска.** В `.env` переменная `SHIFT_MODE`: `dev` (по умолчанию) — для разработки и автотестов: лимиты на вход и запросы подняты, заселять по брони можно за 30 дней до начала; `prod` — строгие правила (10 попыток входа и 120 запросов в минуту, заселение за 15 минут до начала). Строгий режим: `SHIFT_MODE=prod ./scripts/start.sh`.
+
+### Поиск мест по описанию с Qwen
+
+`./scripts/start.sh --ai` запускает основной стек и локальный поиск с Qwen. Текущий скрипт использует MLX и проверяет, что система — macOS на Apple Silicon (`arm64`). Для запуска с Qwen на Windows или Intel Mac потребуется адаптировать ML-сервис под другую среду выполнения модели.
+
+На Apple Silicon запустите Docker Desktop и выполните команды из корня репозитория. Первая строка устанавливает `uv` через Homebrew, если `uv` ещё нет.
+
+```sh
+brew install uv
+./scripts/start.sh --ai
+```
+
+Первый запуск требует интернета. Скрипт создаёт окружение Python 3.12, скачивает около 1 ГБ весов 4-битной Qwen3-1.7B и обучает адаптер LoRA на GPU Mac. Датасет, веса и адаптер сохраняются в `.runtime/qwen/`, которая исключена из Git. При следующих запусках сервис сразу загружает сохранённые веса и адаптер.
+
+Откройте [«Бронирование → По описанию»](http://localhost:8088/booking?picker=description) и попробуйте «послезавт в 9 чс, нас трое на 5 часов». После уточнения «Вечером» чат покажет варианты с 21:00, если есть свободные места. Выберите вариант и подтвердите бронь. Qwen разбирает текст, а Booking проверяет доступность, рассчитывает стоимость и сохраняет бронь.
+
+Если основной стек уже запущен, достаточно `./scripts/start-ml.sh`. Для диагностики проверьте `curl -fsS http://127.0.0.1:8019/health` и `curl -fsS http://localhost:8088/api/booking/booking-assistant`. Ожидаемые значения — `"backend":"qwen-lora"` и `"enabled":true`. Журнал запуска находится в `.runtime/qwen/server.log`.
+
+Чтобы остановить модель и скрыть вкладку «По описанию», выполните:
+
+```sh
+./scripts/start-ml.sh --stop
+BOOKING_ML_URL= docker compose up -d --no-deps booking
+```
+
+#### Повторное дообучение и проверка
+
+После первого запуска с Qwen измените генератор примеров в `services/ml/training/qwen/dataset.py` и выполните из корня проекта:
+
+```sh
+./scripts/train-booking-qwen.sh
+./scripts/start-ml.sh
+```
+
+Адаптер сохраняется в `.runtime/qwen/adapter`. Для сравнения исходной и дообученной моделей запустите в `services/ml`:
+
+```sh
+qwen_dir="../../.runtime/qwen"
+"$qwen_dir/venv/bin/python" -m training.qwen.evaluate \
+  --model "$qwen_dir/model" --mode base --output "$qwen_dir/base-eval.json"
+"$qwen_dir/venv/bin/python" -m training.qwen.evaluate \
+  --model "$qwen_dir/model" --mode tuned --adapter "$qwen_dir/adapter" --output "$qwen_dir/tuned-eval.json"
+```
 
 **Grafana:** http://localhost:3038/ (профиль monitoring), логин `admin`, пароль — `GRAFANA_PASSWORD` из `.env`. RabbitMQ: http://localhost:15678/, логин и пароль — `RABBITMQ_USER` и `RABBITMQ_PASSWORD` из `.env`. Как работать с Grafana и журналами — в `docs/developer/monitoring.md`.
 
@@ -432,6 +480,7 @@ docker compose down -v              # удаляет локальные базы
 - `packages/ui/` — общие компоненты Vue и дизайн-токены
 - `packages/contracts/` — общие типы API и realtime-сигналов
 - `packages/e2ee/` — E2E-шифрование на Web Crypto (жалобы, секретные сообщения)
-- `services/*/` — сервисы Laravel (identity, club, booking, realtime) и их миграции
+- `services/{identity,club,booking,realtime}/` — сервисы Laravel и их миграции
+- `services/ml/` — Python-сервис поиска по описанию, обучение и проверка адаптера Qwen
 - `infra/` — конфигурация Compose, прокси, PostgreSQL, RabbitMQ и мониторинга
 - `docs/` — руководства VitePress и просмотр API

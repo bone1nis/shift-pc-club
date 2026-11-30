@@ -96,3 +96,4 @@ export interface ClubProfile {
 }
 export * from './schemas'
 export * from './realtime'
+export * from './booking-assistant'

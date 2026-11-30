@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
         Scramble::ignoreDefaultRoutes();
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
         RateLimiter::for('site-events', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
+        RateLimiter::for('public-booking-assistant', fn (Request $request) => Limit::perMinute(8)->by($request->ip()));
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute((int) config('shift.api_throttle_per_minute'))->by($request->ip()));
         Scramble::registerApi('booking', ['api_path' => ['include' => 'api/booking', 'exclude' => ['api/booking/internal/*', 'api/booking/openapi.json']]]);
         Scramble::configure('booking')->withDocumentTransformers(function (OpenApi $openApi): void {

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -29,6 +30,19 @@ class ReservationService
     public static function price(int $hourlyPrice, int $minutes): int
     {
         return intdiv($hourlyPrice * $minutes + 59, 60);
+    }
+
+    public function overlappingAllocations(CarbonImmutable $start, CarbonImmutable $end): Builder
+    {
+        return DB::table('allocations')->where('active', true)
+            ->where('starts_at', '<', $end)->where('ends_at', '>', $start);
+    }
+
+    /** @return list<int> */
+    public function overdueWorkstationIds(): array
+    {
+        return array_values(DB::table('gaming_sessions')->whereIn('status', ['active', 'awaiting_checkout'])
+            ->where('ends_at', '<=', now())->pluck('workstation_id')->map(fn ($id) => (int) $id)->all());
     }
 
     /** @param list<int> $ids
@@ -61,13 +75,17 @@ class ReservationService
 
     /** @param list<int> $ids
      * @return array<string,mixed> */
-    public function create(int $userId, array $ids, string $start, string $end, string $key, ?int $createdBy = null): array
+    public function create(int $userId, array $ids, string $start, string $end, string $key, ?int $createdBy = null, ?int $expectedTotal = null): array
     {
         [$s,$e,$minutes] = $this->interval($start, $end);
         sort($ids);
-        $fingerprint = hash('sha256', json_encode([$ids, $s->toIso8601String(), $e->toIso8601String()], JSON_THROW_ON_ERROR));
+        $request = [$ids, $s->toIso8601String(), $e->toIso8601String()];
+        if ($expectedTotal !== null) {
+            $request[] = $expectedTotal;
+        }
+        $fingerprint = hash('sha256', json_encode($request, JSON_THROW_ON_ERROR));
 
-        return DB::transaction(function () use ($userId, $ids, $s, $e, $minutes, $key, $fingerprint, $createdBy): array {
+        return DB::transaction(function () use ($userId, $ids, $s, $e, $minutes, $key, $fingerprint, $createdBy, $expectedTotal): array {
             DB::statement('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [$userId.':'.$key]);
             $previous = DB::table('idempotency_keys')->where('user_id', $userId)->where('key', $key)->first();
             if ($previous) {
@@ -82,6 +100,10 @@ class ReservationService
             $total = 0;
             foreach ($stations as $w) {
                 $total += self::price((int) $w->hourly_price, $minutes);
+            }
+            if ($expectedTotal !== null) {
+                abort_if($total !== $expectedTotal, 409, 'Стоимость изменилась. Обновите варианты бронирования.');
+                abort_if(array_intersect($ids, $this->overdueWorkstationIds()) !== [], 409, 'На одном из мест ещё не завершена предыдущая сессия.');
             }
             $id = DB::table('bookings')->insertGetId(['user_id' => $userId, 'status' => 'confirmed', 'starts_at' => $s, 'ends_at' => $e, 'total_price' => $total, 'created_at' => now(), 'updated_at' => now()]);
             foreach ($stations as $w) {

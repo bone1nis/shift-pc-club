@@ -17,6 +17,7 @@ return [
     'no_show_grace_minutes' => (int) env('NO_SHOW_GRACE_MINUTES', 15),
     // События сайта: окно дедупликации одинаковых событий одного посетителя; боты по умолчанию не учитываются.
     'analytics' => ['dedupe_minutes' => (int) env('ANALYTICS_DEDUPE_MINUTES', 30), 'count_bots' => (bool) env('ANALYTICS_COUNT_BOTS', false)],
+    'booking_ml' => ['url' => env('BOOKING_ML_URL')],
     // Лимит запросов API в минуту с одного IP; для автотестов на локальном стенде можно поднять.
     'api_throttle_per_minute' => (int) (env('API_RATE_LIMIT') ?: ($dev ? 10000 : 120)),
     'origin' => env('APP_ORIGIN', 'http://localhost:8088'),

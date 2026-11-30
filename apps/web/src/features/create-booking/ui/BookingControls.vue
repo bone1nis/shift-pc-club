@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiDateTimePicker, UiPanel, UiSegmented } from '@shift/ui'
+import { UiDateTimePicker, UiSegmented } from '@shift/ui'
 import { bookingDurations } from '../lib/selection'
 
 defineProps<{ minimum: string; pending?: boolean }>()
@@ -9,25 +9,23 @@ const durations = bookingDurations.map((value) => ({ value, label: `${value} ч`
 </script>
 
 <template>
-  <UiPanel>
-    <div class="controls">
-      <UiDateTimePicker
-        id="start"
-        v-model="start"
-        label="Когда играем?"
-        :min="minimum"
-        :step="30"
-        required
-      />
-      <UiSegmented
-        v-model="hours"
-        label="Продолжительность"
-        :options="durations"
-        :disabled="pending"
-      />
-    </div>
-    <slot />
-  </UiPanel>
+  <div class="controls">
+    <UiDateTimePicker
+      id="start"
+      v-model="start"
+      label="Когда играем?"
+      :min="minimum"
+      :step="30"
+      :disabled="pending"
+      required
+    />
+    <UiSegmented
+      v-model="hours"
+      label="Продолжительность"
+      :options="durations"
+      :disabled="pending"
+    />
+  </div>
 </template>
 
 <style scoped>

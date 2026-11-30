@@ -13,8 +13,11 @@ class OpenApiContractTest extends TestCase
         Gate::define('viewApiDocs', fn ($user = null) => true);
         $spec = $this->getJson('/api/booking/openapi.json')->assertOk()->json();
         self::assertStringStartsWith('3.', $spec['openapi']);
-        foreach (['/availability', '/bookings', '/bookings/{id}/cancel', '/admin/reports', '/admin/notifications/{id}/retry', '/admin/report-exports'] as $path) {
+        foreach (['/availability', '/bookings', '/bookings/{id}/cancel', '/admin/reports', '/admin/notifications/{id}/retry', '/admin/report-exports', '/booking-assistant'] as $path) {
             self::assertArrayHasKey($path, $spec['paths']);
+        }
+        foreach (['/admin/shift-brief', '/admin/group-booking-assistant', '/owner/analytics', '/group-booking-assistant'] as $path) {
+            self::assertArrayNotHasKey($path, $spec['paths']);
         }
         foreach (array_keys($spec['paths']) as $path) {
             self::assertStringNotContainsString('internal', $path);

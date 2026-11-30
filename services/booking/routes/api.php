@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BookingAssistantController;
 use App\Http\Controllers\BookingController as Booking;
 use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\SiteEventController;
@@ -8,6 +9,9 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('booking')->group(function (): void {
     Route::post('events', [SiteEventController::class, 'store'])->middleware('throttle:site-events');
     Route::get('availability', [Booking::class, 'availability'])->middleware('throttle:api');
+    Route::get('booking-assistant', [BookingAssistantController::class, 'settings'])->middleware('throttle:api');
+    Route::post('booking-assistant', [BookingAssistantController::class, 'search'])
+        ->middleware(['shift.csrf', 'throttle:public-booking-assistant']);
     Route::post('internal/workstations/{id}/maintenance', [Booking::class, 'maintenance'])->middleware('shift.internal');
     Route::middleware(['shift.auth', 'shift.csrf', 'throttle:api'])->group(function (): void {
         Route::get('bookings', [Booking::class, 'bookings']);

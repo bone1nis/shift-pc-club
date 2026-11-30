@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { navigateTo, useHead, useRoute } from '#imports'
-import { UiButton, UiEmpty, UiNotice, UiPanel, UiSeatMap, UiTabs } from '@shift/ui'
+import { UiButton, UiEmpty, UiNotice, UiPanel, UiSeatMap, UiSegmented, UiTabs } from '@shift/ui'
 import { getCatalog, type Catalog } from '@fsd/entities/club'
 import { useUserStore } from '@fsd/entities/user'
+import {
+  DescriptionBookingSearch,
+  getBookingAssistantSettings,
+} from '@fsd/features/booking-assistant'
 import {
   BookingControls,
   BookingSummary,
@@ -23,12 +27,21 @@ const props = defineProps<{ showResults?: boolean; workstationId?: number }>()
 const isDetail = computed(() => props.workstationId !== undefined)
 const usesSavedSearch = computed(() => props.showResults || isDetail.value)
 const route = useRoute()
+const descriptionEnabled = ref<boolean | null>(null)
+const descriptionRequested = computed(() => !isDetail.value && route.query.picker === 'description')
+const descriptionActive = computed(() => descriptionRequested.value && descriptionEnabled.value)
+const descriptionHeading = computed(
+  () => descriptionRequested.value && descriptionEnabled.value !== false,
+)
+const searchModes = [
+  { value: 'filters', label: 'По фильтрам' },
+  { value: 'description', label: 'По описанию' },
+]
 const user = useUserStore()
 const catalog = ref<Catalog | null>(null)
 const zone = ref(Number(route.query.zone) || 0)
 const start = ref('')
-const requestedHours = Number(route.query.hours)
-const hours = ref(bookingDurations.includes(requestedHours) ? requestedHours : 3)
+const hours = ref(readHours())
 const minimum = ref('')
 const loadError = ref('')
 const choice = useBookingSelection()
@@ -123,12 +136,21 @@ const resultsQuery = computed(() => {
   return query
 })
 const resultsUrl = computed(() => `/booking/results?${new URLSearchParams(resultsQuery.value)}`)
-const bookingUrl = computed(() => `/booking?${new URLSearchParams(bookingQuery.value)}`)
+
+function readHours() {
+  const requested = Number(route.query.hours)
+  return bookingDurations.includes(requested) ? requested : 3
+}
 
 function defaultStart() {
   const date = new Date(Date.now() + 3600000)
   date.setMinutes(0, 0, 0)
   return clubDateTimeInput(date)
+}
+function switchSearchMode(mode: string | number) {
+  const picker = mode === 'description' ? 'description' : undefined
+  if (route.query.picker === picker) return
+  return navigateTo({ path: route.path, query: { ...route.query, picker } }, { replace: true })
 }
 async function load() {
   loadError.value = ''
@@ -152,6 +174,16 @@ async function load() {
   }
 }
 onMounted(async () => {
+  if (!isDetail.value) {
+    void getBookingAssistantSettings().then(
+      ({ enabled }) => {
+        descriptionEnabled.value = enabled
+      },
+      () => {
+        descriptionEnabled.value = false
+      },
+    )
+  }
   minimum.value = clubDateTimeInput(new Date())
   const requestedStart = typeof route.query.start === 'string' ? route.query.start : ''
   start.value =
@@ -162,8 +194,15 @@ onMounted(async () => {
       : defaultStart()
   await load()
 })
+watch([() => route.query.start, () => route.query.hours], ([requestedStart]) => {
+  if (!props.showResults || !minimum.value) return
+  hours.value = readHours()
+  start.value =
+    typeof requestedStart === 'string' && requestedStart ? requestedStart : defaultStart()
+})
 watch([start, hours], () => {
-  if (catalog.value) void choice.refresh(start.value, hours.value)
+  if (catalog.value)
+    void choice.refresh(usesSavedSearch.value && !searchReady.value ? '' : start.value, hours.value)
 })
 async function book() {
   if (!user.user) {
@@ -185,27 +224,35 @@ async function book() {
 
 <template>
   <Container>
-    <section class="booking-page">
+    <section class="booking-page" :class="{ 'booking-page--description': descriptionHeading }">
       <header class="booking-page__heading">
-        <template v-if="isDetail">
+        <h1 v-if="descriptionHeading">Подбор <span>мест</span></h1>
+        <template v-else-if="isDetail">
           <h1>{{ workstation?.name ?? 'Игровое место' }}</h1>
           <LinkButton class="booking-page__back" :to="resultsUrl" variant="secondary" size="sm">
             К результатам
           </LinkButton>
         </template>
-        <template v-else-if="showResults">
-          <h1>Доступные <span>игровые места</span></h1>
-          <LinkButton class="booking-page__back" :to="bookingUrl" variant="secondary" size="sm">
-            Изменить параметры
-          </LinkButton>
-        </template>
+        <h1 v-else-if="showResults">Доступные <span>игровые места</span></h1>
         <template v-else>
           <span class="booking-page__eyebrow">Booking / Собери свой сетап</span>
           <h1>Место для<br /><span>твоей игры.</span></h1>
           <p>Выбери время и зал, затем сравни ПК или забронируй место на схеме.</p>
         </template>
       </header>
-      <UiNotice v-if="loadError" tone="error" class="booking-page__error">
+      <UiSegmented
+        v-if="!isDetail && descriptionEnabled"
+        class="booking-page__search-mode"
+        label="Способ поиска"
+        :model-value="descriptionActive ? 'description' : 'filters'"
+        :options="searchModes"
+        @update:model-value="switchSearchMode"
+      />
+      <UiEmpty v-if="descriptionRequested && descriptionEnabled === null" role="status">
+        Загружаем подбор по описанию…
+      </UiEmpty>
+      <DescriptionBookingSearch v-else-if="descriptionActive" :zones="catalog?.zones" />
+      <UiNotice v-else-if="loadError" tone="error" class="booking-page__error">
         <p>{{ loadError }}</p>
         <UiButton variant="secondary" size="sm" @click="load">Повторить загрузку</UiButton>
       </UiNotice>
@@ -216,25 +263,20 @@ async function book() {
       <div v-else class="booking-page__layout">
         <div class="booking-page__main">
           <UiPanel v-if="showResults">
-            <UiNotice v-if="!searchReady" tone="error">
-              Выбранное время недоступно. Измените параметры поиска.
-            </UiNotice>
-            <UiEmpty v-else-if="loading" role="status">Проверяем доступность мест…</UiEmpty>
-            <div v-else-if="availabilityFailed" class="booking-page__error">
-              <UiNotice tone="error">{{ error }}</UiNotice>
-              <UiButton variant="secondary" size="sm" @click="choice.refresh(start, hours)">
-                Проверить ещё раз
-              </UiButton>
-            </div>
             <BookingResults
-              v-else
               :catalog="catalog"
               :workstations="availableWorkstations"
               :booking-query="resultsQuery"
+              :start="start"
               :hours="hours"
+              :minimum="minimum"
               :selected="selected"
               :pending="pending"
+              :valid-time="searchReady"
+              :loading="loading"
+              :availability-error="availabilityFailed ? error : undefined"
               @select="choice.toggle"
+              @retry="choice.refresh(start, hours)"
             />
           </UiPanel>
           <template v-else-if="workstation">
@@ -252,20 +294,23 @@ async function book() {
               @select="choice.toggle"
               @retry="choice.refresh(start, hours)"
             />
-            <BookingControls
-              v-model:start="start"
-              v-model:hours="hours"
-              :minimum="minimum"
-              :pending="pending"
-            />
+            <UiPanel>
+              <BookingControls
+                v-model:start="start"
+                v-model:hours="hours"
+                :minimum="minimum"
+                :pending="pending"
+              />
+            </UiPanel>
           </template>
           <template v-else>
-            <BookingControls
-              v-model:start="start"
-              v-model:hours="hours"
-              :minimum="minimum"
-              :pending="pending"
-            >
+            <UiPanel>
+              <BookingControls
+                v-model:start="start"
+                v-model:hours="hours"
+                :minimum="minimum"
+                :pending="pending"
+              />
               <div class="booking-page__search-actions">
                 <div class="booking-page__zone-field">
                   <p>Зал</p>
@@ -279,7 +324,7 @@ async function book() {
                   Посмотреть характеристики и цены
                 </UiButton>
               </div>
-            </BookingControls>
+            </UiPanel>
             <section class="booking-page__map" aria-labelledby="booking-map-heading">
               <h2 id="booking-map-heading">Быстрое бронирование по схеме</h2>
               <p class="booking-page__note">Выбери свободный ПК и подтверди бронь.</p>
@@ -333,6 +378,16 @@ async function book() {
 .booking-page__heading h1 span {
   color: var(--acid);
 }
+.booking-page.booking-page--description {
+  padding-top: 24px;
+}
+.booking-page--description .booking-page__heading {
+  margin-bottom: 18px;
+}
+.booking-page--description .booking-page__heading h1 {
+  margin-top: 0;
+  font-size: clamp(2rem, 4.5vw, var(--fs-48));
+}
 .booking-page__heading p {
   margin-top: 16px;
   color: var(--muted);
@@ -368,6 +423,9 @@ async function book() {
   align-items: end;
   justify-content: space-between;
   gap: 16px;
+}
+.booking-page__search-mode {
+  margin-bottom: 16px;
 }
 .booking-page__zone-field {
   display: grid;

@@ -1,8 +1,8 @@
 # Разработчику: запуск и проверки
 
-Корень — pnpm workspace. `apps/web` — Nuxt SSR сайт и кабинет, `apps/admin` — Vue/Vite рабочее место. Laravel 13 сервисы имеют отдельные базы: Identity, Club и Booking. Общие компоненты и API-типы живут в `packages/ui` и `packages/contracts`.
+Корень — pnpm workspace. `apps/web` — Nuxt SSR сайт и кабинет, `apps/admin` — Vue/Vite рабочее место. Identity, Club, Booking и Realtime используют отдельные базы. `services/ml` обрабатывает запросы бронирования на естественном языке. Общие компоненты и API-типы живут в `packages/ui` и `packages/contracts`.
 
-Описание каждого сервиса — [Backend: Identity, Club, Booking](/developer/services/); про фронтенд — [Фронтенд и UI-кит](/developer/frontend) и [библиотеки](/developer/libraries).
+Описание сервисов и связи между ними приведены в [обзоре backend](/developer/services/). О фронтенде читайте в разделах [Фронтенд и UI-кит](/developer/frontend) и [Библиотеки](/developer/libraries).
 
 ## Быстрый старт
 
@@ -33,4 +33,6 @@ CI выполняет `pnpm audit --prod` и `composer audit` для каждо�
 
 ## Запуск одной командой
 
-`./scripts/start.sh` поднимает весь проект из Docker (нужен только Docker): создаёт `.env` и ключи JWT (Node берётся из контейнера), ставит зависимости, делает миграции и сидеры, запускает воркеры и продакшен-сборку сайта, админки и документации. С флагом `--monitoring` добавляет Grafana, Prometheus и Loki. Для разработки с горячей перезагрузкой остаются `./scripts/setup.sh` и `./scripts/dev.sh`.
+`./scripts/start.sh` поднимает сайт, админку, документацию и API в Docker. Скрипт создаёт `.env` и ключи JWT, ставит зависимости, запускает миграции, сидеры и воркеры. С флагом `--monitoring` добавляются Grafana, Prometheus и Loki.
+
+На Apple Silicon флаг `--ai` дополнительно запускает поиск с Qwen. Нужен `uv`, который можно установить командой `brew install uv`. После запуска проверьте `http://127.0.0.1:8019/health`. Обмен между сервисами и расположение весов описаны в [разделе Booking](/developer/services/booking#поиск-мест-по-описанию).

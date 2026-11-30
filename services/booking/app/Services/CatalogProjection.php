@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Http;
 
 class CatalogProjection
 {
-    public function sync(): void
+    /** @return array<string, mixed> */
+    public function sync(): array
     {
         $response = Http::timeout(5)->withHeaders(['X-Internal-Token' => config('shift.internal_token')])->get(config('shift.club_url').'/api/club/internal/catalog');
         if (! $response->successful()) {
@@ -29,12 +30,15 @@ class CatalogProjection
                 DB::table('workstations')->where('id', $w['id'])->where('zone_id', $w['zone_id'])->where('tariff_version', '<=', $tariff['version'])->update(['hourly_price' => $tariff['hourly_price'], 'tariff_version' => $tariff['version']]);
             }
         });
+
+        return $catalog;
     }
 
-    public function ensureFresh(): void
+    /** @return array<string, mixed> */
+    public function ensureFresh(): array
     {
         try {
-            $this->sync();
+            return $this->sync();
         } catch (\Throwable $e) {
             abort(503, 'Catalog unavailable; retry later.');
         }
