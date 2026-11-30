@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { UiDateTimePicker, UiPanel, UiSegmented } from '@shift/ui'
+import { bookingDurations } from '../lib/selection'
 
 defineProps<{ minimum: string; pending?: boolean }>()
 const start = defineModel<string>('start', { required: true })
 const hours = defineModel<number>('hours', { required: true })
-const durations = [1, 2, 3, 5].map((value) => ({ value, label: `${value} ч` }))
+const durations = bookingDurations.map((value) => ({ value, label: `${value} ч` }))
 </script>
 
 <template>
@@ -25,6 +26,7 @@ const durations = [1, 2, 3, 5].map((value) => ({ value, label: `${value} ч` }))
         :disabled="pending"
       />
     </div>
+    <slot />
   </UiPanel>
 </template>
 

@@ -12,6 +12,7 @@ defineProps<{
   pending?: boolean
   loading?: boolean
   signedIn: boolean
+  selectionHint?: string
 }>()
 defineEmits<{ book: [] }>()
 </script>
@@ -41,7 +42,9 @@ defineEmits<{ book: [] }>()
           >
         </li>
       </ul>
-      <p v-else class="summary__small">Нажми на свободные компьютеры на схеме.</p>
+      <p v-else class="summary__small">
+        {{ selectionHint ?? 'Нажми на свободные компьютеры на схеме.' }}
+      </p>
     </div>
     <div class="summary__line">
       <span>{{ seats.length > 1 ? `Итого за ${seats.length} места` : 'Предварительно' }}</span

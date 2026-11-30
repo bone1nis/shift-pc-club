@@ -19,7 +19,8 @@ test('validation errors on the sign-up form are in Russian', async ({ page }) =>
 test('booking summary explains the price: hourly rate × hours = total', async ({ page }) => {
   await page.goto('/booking', { waitUntil: 'domcontentloaded' })
   await waitForInteractive(page)
-  const seat = page.getByRole('button', { name: /^PC-\d+, свободно$/ }).first()
+  const map = page.getByRole('region', { name: 'Быстрое бронирование по схеме' })
+  const seat = map.getByRole('button', { name: /^PC-\d+, свободно$/ }).first()
   await expect(seat).toBeEnabled({ timeout: 20_000 })
   await seat.click()
   await expect(page.getByText('180 ₽ / ч × 3 ч = 540 ₽')).toBeVisible()

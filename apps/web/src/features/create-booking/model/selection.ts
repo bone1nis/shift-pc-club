@@ -60,7 +60,7 @@ export function useBookingSelection() {
       error.value = errorMessage(e)
       if (e instanceof ApiFailure && e.status === 409) {
         await refresh(start, hours)
-        error.value = 'Одно из мест уже заняли. Схема обновлена — выберите места ещё раз.'
+        error.value = 'Одно из мест уже заняли. Доступность обновлена. Выберите места ещё раз.'
       }
       return null
     } finally {

@@ -103,7 +103,7 @@ describe('booking submit', () => {
     )
     const choice = await readyChoice()
     expect(await choice.submit(START, 2)).toBeNull()
-    expect(choice.error.value).toContain('Схема обновлена')
+    expect(choice.error.value).toContain('Доступность обновлена')
     expect(choice.selected.value).toEqual([])
     expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2)
     expect(choice.availability.value[0]).toMatchObject({ workstation_id: 1, available: false })

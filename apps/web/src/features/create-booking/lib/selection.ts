@@ -1,5 +1,8 @@
 import type { Catalog } from '@shift/contracts'
 import { clubDateTimeToIso } from '@fsd/shared/format'
+
+export const bookingDurations = [1, 2, 3, 5]
+
 export function interval(
   start: string,
   hours: number,
