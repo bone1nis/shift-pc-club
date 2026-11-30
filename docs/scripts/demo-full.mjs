@@ -1,16 +1,18 @@
 /* global Buffer, sessionStorage, addEventListener, getComputedStyle, Image, performance, requestAnimationFrame, scrollY */
 // Записывает демо-видео (webm, 1080p) на запущенном стенде.
-// Запуск: node docs/scripts/demo-video.mjs [файл.webm]  (по умолчанию docs/public/demo/demo.webm)
+// Запуск: node docs/scripts/demo-full.mjs [файл.webm] (по умолчанию docs/public/demo/demo.webm).
 // Кадры берутся через CDP screencast (JPEG, высокое качество) и кодируются ffmpeg из Playwright (VP9).
 import { chromium } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { findDemoBookingSlot, recordDemoBooking } from './demo-booking.mjs'
 
 const base = process.env.E2E_BASE_URL ?? 'http://localhost:8088'
 const outFile = process.argv[2] ?? 'docs/public/demo/demo.webm'
 const FPS = Number(process.env.FPS ?? 60)
+const DURATION = 120
 const W = 1920
 const H = 1080
 
@@ -58,6 +60,7 @@ await context.addInitScript(() => {
 })
 
 const page = await context.newPage()
+const slot = await findDemoBookingSlot(context)
 const frames = []
 const cdp = await context.newCDPSession(page)
 cdp.on('Page.screencastFrame', async (f) => {
@@ -160,84 +163,109 @@ async function login(admin) {
   await pause(1800)
 }
 
-// 1. Лендинг
-await pause(2500)
-// Листаем вниз по блокам, без возврата наверх: у каждого блока пауза, чтобы успели отыграть анимации появления.
-const blocks = await page.evaluate(() =>
-  [...document.querySelectorAll('main section, footer')]
-    .filter((el) => !el.parentElement.closest('section'))
-    .map((el) => {
-      const r = el.getBoundingClientRect()
-      return { top: Math.round(r.top + scrollY), height: Math.round(r.height) }
-    }),
-)
-for (const [i, b] of blocks.entries()) {
-  if (i === 0) continue
-  await scrollTo(b.top - 100, 1800)
-  // Высокий блок не помещается в экран целиком: домотаем до его низа.
-  if (b.height > H - 140) await scrollTo(b.top + b.height - H + 40, 1400)
-  await pause(i === blocks.length - 1 ? 2500 : 1700)
+let bookingId
+let sessionIds = []
+try {
+  // 1. Лендинг
+  await pause(2500)
+  // Листаем вниз по блокам, без возврата наверх: у каждого блока пауза, чтобы успели отыграть анимации появления.
+  const blocks = await page.evaluate(() =>
+    [...document.querySelectorAll('main section, footer')]
+      .filter((el) => !el.parentElement.closest('section'))
+      .map((el) => {
+        const r = el.getBoundingClientRect()
+        return { top: Math.round(r.top + scrollY), height: Math.round(r.height) }
+      }),
+  )
+  for (const [i, b] of blocks.entries()) {
+    if (i === 0) continue
+    await scrollTo(b.top - 100, 1800)
+    // Высокий блок не помещается в экран целиком: домотаем до его низа.
+    if (b.height > H - 140) await scrollTo(b.top + b.height - H + 40, 1400)
+    await pause(i === blocks.length - 1 ? 2500 : 1700)
+  }
+  await pause(1000)
+
+  // 2. Игрок: вход и бронь
+  console.log('Записываю бронирование')
+  await login(false)
+  await recordDemoBooking(page, { click, pause, scroll }, slot, (id) => {
+    bookingId = id
+  })
+  await pause(2500)
+  await scroll(600, 2200)
+  await pause(1500)
+  await scroll(-600, 1800)
+
+  // 3. Администратор: заселение, смена, отчёты
+  console.log('Записываю работу администратора')
+  await context.clearCookies()
+  await login(true)
+  await scroll(500, 2000)
+  await pause(1200)
+  await scroll(-500, 1500)
+  await click(page.getByRole('link', { name: 'Расписание', exact: true }).first())
+  await pause(2500)
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: `#${bookingId}`, exact: true }) })
+  const [checkIn] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/bookings/${bookingId}/check-in`) &&
+        response.request().method() === 'POST',
+    ),
+    click(row.getByRole('button', { name: 'Заселить', exact: true })),
+  ])
+  if (!checkIn.ok()) throw new Error(`Заселение не выполнено: HTTP ${checkIn.status()}`)
+  sessionIds = (await checkIn.json()).data.map((session) => session.id)
+  await pause(3000)
+  await click(page.getByRole('link', { name: 'Смена', exact: true }).first())
+  await pause(2500)
+  await scroll(500, 2000)
+  await pause(1500)
+  await click(page.getByRole('link', { name: 'Отчёты', exact: true }).first())
+  await pause(2500)
+  await scroll(600, 2200)
+  await pause(2500)
+} finally {
+  await cdp.send('Page.stopScreencast').catch(() => {})
+  try {
+    if (bookingId) {
+      const actor = await context.request.get('/api/auth/me')
+      if (!actor.ok() || (await actor.json()).data.role !== 'admin') {
+        await context.clearCookies()
+        await login(true)
+      }
+      const token = (await context.cookies(base)).find((cookie) => cookie.name === 'XSRF-TOKEN')
+      const headers = {
+        Origin: new URL(base).origin,
+        'X-CSRF-TOKEN': decodeURIComponent(token.value),
+      }
+      const paths = sessionIds.length
+        ? sessionIds.map((id) => `/api/booking/admin/sessions/${id}/end`)
+        : [`/api/booking/admin/bookings/${bookingId}/cancel`]
+      for (const path of paths) {
+        const response = await context.request.post(path, { headers })
+        if (!response.ok()) console.warn(`Очистка демо-брони: ${path}, HTTP ${response.status()}`)
+      }
+    }
+  } catch (error) {
+    console.warn(`Очистка демо-брони №${bookingId}: ${error.message}`)
+  } finally {
+    await browser.close()
+  }
 }
-await pause(1000)
 
-// 2. Игрок: вход и бронь
-await login(false)
-await click(page.getByRole('button', { name: '2 ч', exact: true }))
-await pause(800)
-await click(page.getByRole('button', { name: /Когда играем/ }))
-await pause(2500)
-await page.keyboard.press('Escape')
-await pause(800)
-await scroll(450, 2000)
-const seat = page.getByRole('button', { name: /PC-\d+, свободно/ }).first()
-await click(seat)
-await pause(1500)
-await scroll(400, 1800)
-const confirm = page.getByRole('button', { name: /Подтвердить бронь/ })
-const [created] = await Promise.all([
-  page.waitForResponse(
-    (r) => r.url().endsWith('/api/booking/bookings') && r.request().method() === 'POST',
-  ),
-  click(confirm),
-])
-const bookingId = (await created.json()).data.id
-await page.waitForURL(/\/account/)
-await pause(2500)
-await scroll(600, 2200)
-await pause(1500)
-await scroll(-600, 1800)
-
-// 3. Администратор: заселение, смена, отчёты
-await context.clearCookies()
-await login(true)
-await scroll(500, 2000)
-await pause(1200)
-await scroll(-500, 1500)
-await click(page.getByRole('link', { name: 'Расписание', exact: true }).first())
-await pause(2500)
-const row = page
-  .getByRole('row')
-  .filter({ has: page.getByRole('cell', { name: `#${bookingId}`, exact: true }) })
-await click(row.getByRole('button', { name: 'Заселить', exact: true }))
-await pause(3000)
-await click(page.getByRole('link', { name: 'Смена', exact: true }).first())
-await pause(2500)
-await scroll(500, 2000)
-await pause(1500)
-await click(page.getByRole('link', { name: 'Отчёты', exact: true }).first())
-await pause(2500)
-await scroll(600, 2200)
-await pause(2500)
-
-await cdp.send('Page.stopScreencast')
-await browser.close()
-
-// Ровные 30 кадров/с из кадров screencast (последний известный кадр держится до следующего).
+// Пересэмплируем запись в двухминутный ролик с постоянной частотой кадров.
+console.log('Кодирую двухминутное видео')
 mkdirSync(dirname(outFile), { recursive: true })
 const ff = spawn(
   ffmpeg,
   [
     '-y',
+    '-loglevel',
+    'error',
     '-f',
     'image2pipe',
     '-framerate',
@@ -256,20 +284,29 @@ const ff = spawn(
     'yuv420p',
     '-row-mt',
     '1',
+    '-cpu-used',
+    process.env.VP9_CPU_USED ?? '4',
     outFile,
   ],
   { stdio: ['pipe', 'ignore', 'inherit'] },
 )
 const t0 = frames[0].t
-const total = Math.ceil((frames.at(-1).t - t0) * FPS)
+const recorded = frames.at(-1).t - t0
+const total = DURATION * FPS
 let k = 0
-for (let i = 0; i <= total; i++) {
-  const t = t0 + i / FPS
+for (let i = 0; i < total; i++) {
+  const t = t0 + (i / total) * recorded
   while (k + 1 < frames.length && frames[k + 1].t <= t) k++
   if (!ff.stdin.write(frames[k].buf)) await new Promise((r) => ff.stdin.once('drain', r))
 }
 ff.stdin.end()
-await new Promise((r) => ff.on('close', r))
+await new Promise((resolve, reject) => {
+  ff.on('error', reject)
+  ff.on('close', (code) => {
+    if (code === 0) resolve()
+    else reject(new Error(`ffmpeg завершился с кодом ${code}`))
+  })
+})
 if (process.env.GAPS) {
   const gaps = []
   for (let i = 1; i < frames.length; i++) {

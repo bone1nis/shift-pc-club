@@ -12,6 +12,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { findDemoBookingSlot, recordDemoBooking } from './demo-booking.mjs'
 
 const base = process.env.E2E_BASE_URL ?? 'http://localhost:8088'
 const outDir = process.env.OUT_DIR ?? 'docs/public/demo/clips'
@@ -222,38 +223,7 @@ async function csrf(context) {
   return { Origin: new URL(base).origin, 'X-CSRF-TOKEN': decodeURIComponent(cookie.value) }
 }
 
-// Свободное место и окно времени через N суток, создание брони от имени игрока (через API, до записи).
-const MOSCOW = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Europe/Moscow',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-const moscow = (ms) => MOSCOW.format(ms).replace(' ', 'T')
-
-// Первое окно на `hours` часов, начиная через `days` суток (шаг 1 ч), где свободно не меньше `minFree` мест.
-async function findSlot(context, days, hours, minFree) {
-  const half = 30 * 60_000
-  const start = Math.ceil((Date.now() + days * 24 * 3_600_000) / half) * half
-  for (let shift = 0; shift < 72; shift++) {
-    const startsAt = start + shift * 3_600_000
-    const free = (
-      await (
-        await context.request.get('/api/booking/availability', {
-          params: {
-            starts_at: new Date(startsAt).toISOString(),
-            ends_at: new Date(startsAt + hours * 3_600_000).toISOString(),
-          },
-        })
-      ).json()
-    ).data
-    if (free.filter((a) => a.available).length >= minFree) return startsAt
-  }
-  throw new Error('нет окна со свободными местами')
-}
-
+// Создание брони от имени игрока через API до начала записи.
 async function createBooking(context, days) {
   const half = 30 * 60_000
   const catalog = (await (await context.request.get('/api/club/catalog')).json()).data
@@ -344,12 +314,18 @@ function encodeVideo(name, frameAt, total, fps) {
         'yuv420p',
         '-row-mt',
         '1',
+        '-cpu-used',
+        process.env.VP9_CPU_USED ?? '4',
         out,
       ],
       { stdio: ['pipe', 'ignore', 'inherit'] },
     )
     ff.on('error', reject)
-    ff.on('close', () => resolve(out))
+    ff.stdin.on('error', reject)
+    ff.on('close', (code) => {
+      if (code === 0) resolve(out)
+      else reject(new Error(`ffmpeg завершился с кодом ${code}`))
+    })
     ;(async () => {
       for (let i = 0; i < total; i++) {
         const buf = await frameAt(i)
@@ -621,59 +597,21 @@ clips['01-landing'] = () =>
     },
   )
 
-// 02. Бронь: места, время, подтверждение, кабинет.
+// 02. Бронь: параметры, выдача, карточка ПК и подтверждение.
 clips['02-booking'] = () =>
   singleClip(
     '02-booking',
     async (page, context, state) => {
       // Свежий аккаунт: в кабинете нет чужих сессий, бронь видна сразу.
       await context.addCookies((await registerPlayer('Дмитрий', 'booker')).cookies)
-      state.slot = await findSlot(context, 5, 2, 3)
+      state.slot = await findDemoBookingSlot(context)
       state.admin = await adminApi()
       return '/booking'
     },
-    async (page, h, state) => {
-      const [date, time] = moscow(state.slot).split('T')
-      await h.pause(300)
-      await h.click(page.getByRole('button', { name: '2 ч', exact: true }))
-      await h.pause(400)
-      await h.click(page.getByRole('button', { name: /Когда играем/ }))
-      const dialog = page.getByRole('dialog')
-      await dialog.waitFor()
-      const day = dialog.locator(`[data-date="${date}"]`)
-      for (let i = 0; i < 3 && !(await day.isVisible()); i++)
-        await h.click(dialog.getByRole('button', { name: 'Следующий месяц' }), { quick: true })
-      await h.click(day, { quick: true })
-      await h.pause(300)
-      await h.click(dialog.getByRole('option', { name: time, exact: true }), { quick: true })
-      await h.pause(500)
-      await page.keyboard.press('Escape')
-      await h.pause(500)
-      await h.scroll(420, 900)
-      // Арена занята зависшими демо-сессиями, свободны места VIP.
-      const vip = page.locator('button, [role=tab]').filter({ hasText: /^VIP/ })
-      if (await vip.count()) await h.click(vip.first(), { quick: true })
-      await h.pause(500)
-      const seats = page.getByRole('button', { name: /(PC|VIP)-\d+, свободно/ })
-      const [seatA, seatB] = await seats.all()
-      await h.click(seatA, { quick: true })
-      await h.pause(250)
-      await h.click(seatB, { quick: true })
-      await h.pause(600)
-      await h.scroll(300, 800)
-      const [created] = await Promise.all([
-        page.waitForResponse(
-          (r) => r.url().endsWith('/api/booking/bookings') && r.request().method() === 'POST',
-        ),
-        h.click(page.getByRole('button', { name: /Подтвердить бронь/ }), { quick: true }),
-      ])
-      state.bookingId = (await created.json()).data.id
-      await page.waitForURL(/\/account/)
-      await h.pause(1300)
-      const card = page.locator('.booking-card').filter({ hasText: `Бронь #${state.bookingId}` })
-      await card.scrollIntoViewIfNeeded()
-      await h.pause(1500)
-    },
+    (page, h, state) =>
+      recordDemoBooking(page, h, state.slot, (id) => {
+        state.bookingId = id
+      }),
     async (state) => {
       if (state.bookingId && state.admin) await state.admin.cancelBooking(state.bookingId)
       await state.admin?.close()

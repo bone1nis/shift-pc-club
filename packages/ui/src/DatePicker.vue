@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId } from 'vue'
 import Calendar from './Calendar.vue'
 import Icon from './Icon.vue'
 import { formatDay, parseDate } from './lib/date'
@@ -22,8 +22,8 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const generated = useId()
 const baseId = computed(() => props.id ?? generated)
-const trigger = ref<HTMLButtonElement | null>(null)
-const panel = ref<HTMLElement | null>(null)
+const trigger = shallowRef<HTMLButtonElement | null>(null)
+const panel = shallowRef<HTMLElement | null>(null)
 const calendar = ref<InstanceType<typeof Calendar> | null>(null)
 const { open, style, toggle, close } = usePopover({ trigger, panel })
 const text = computed(() => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Icon from './Icon.vue'
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { usePopover } from './lib/popover'
 
 export interface SelectOption {
@@ -26,8 +26,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string | number] }>()
 
 const generated = useId()
 const baseId = computed(() => props.id ?? generated)
-const trigger = ref<HTMLButtonElement | null>(null)
-const panel = ref<HTMLElement | null>(null)
+const trigger = shallowRef<HTMLButtonElement | null>(null)
+const panel = shallowRef<HTMLElement | null>(null)
 const { open, style, toggle, close, openPanel } = usePopover({ trigger, panel })
 const active = ref(-1)
 
