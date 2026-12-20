@@ -269,13 +269,15 @@ scripts/backend.sh test realtime        # тесты сервиса на выд�
 
 **Полное демо (2 минуты): лендинг, бронь игрока, смена администратора**
 
-[demo.webm](https://github.com/user-attachments/assets/77d40e03-b6e4-448b-a353-2358cd66c022)
+[demo.webm](https://github.com/user-attachments/assets/a3cf19f5-a071-49b3-a0f7-912f97941ecc)
 
 **Обычное бронирование**
 
-[02-booking.webm](https://github.com/user-attachments/assets/10303fb3-3f78-4e72-a792-a78a44aee7fc)
+[02-booking.webm](https://github.com/user-attachments/assets/4ac8a3e4-1156-4f03-b6ce-9fbe8755d6c2)
 
-<!-- Сюда вставить вложения GitHub для 07-booking-ai.webm (поиск с Qwen и подтверждение брони) и 08-admin-interface.webm (минутный обзор админки). -->
+**ИИ бронирование**
+
+[07-booking-ai.webm](https://github.com/user-attachments/assets/885d3a8d-5f9c-4e4e-8e00-30a4ade1f44a)
 
 **Кабинет обновляется сам (WebSocket-сигналы)**
 
@@ -292,6 +294,10 @@ scripts/backend.sh test realtime        # тесты сервиса на выд�
 **Жалоба владельцу (E2E)**
 
 [06-complaint.webm](https://github.com/user-attachments/assets/2f97bcda-2271-46fe-b551-1f9e668f8249)
+
+**Кабинет администратора**
+
+[08-admin-interface.webm](https://github.com/user-attachments/assets/f38d82c8-59d7-4aa1-a7a7-d3d8d6e5e89e)
 
 Записать заново: `node docs/scripts/demo-video.mjs` на запущенном стенде (нужны Node 22 и `cwebp`/`img2webp`, на macOS они в `/opt/homebrew/bin`). Один клип: `node docs/scripts/demo-video.mjs 05`; клипы лежат в `docs/public/demo/clips/` (в git не входят, в README подключены загруженными на GitHub файлами). Для каждой записи скрипт создаёт свои аккаунты `e2e-demo-*@shift.local` и бронь на +5 суток и в конце их отменяет. Параметры: `CRF` (по умолчанию 38), `FPS`, `DUAL_FPS`, `PREVIEW_MAX_KB`, `CLIP_MAX_KB`.
 
