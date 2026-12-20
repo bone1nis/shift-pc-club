@@ -15,6 +15,7 @@ const awaiting = computed(() => ops.sessions.filter((s) => s.status === 'awaitin
 const upcoming = computed(() => ops.confirmedBookings.slice(0, 5))
 const seats = computed(() =>
   catalog.value.workstations.map((item) => ({
+    zoneId: item.zone_id,
     id: item.id,
     label: item.name,
     x: item.x,
@@ -29,6 +30,16 @@ const seats = computed(() =>
             ? ('busy' as const)
             : ('free' as const),
   })),
+)
+// Координаты мест задаются отдельно для каждого зала.
+const halls = computed(() =>
+  catalog.value.zones
+    .map((zone) => ({
+      id: zone.id,
+      name: zone.name,
+      seats: seats.value.filter((seat) => seat.zoneId === zone.id),
+    }))
+    .filter((hall) => hall.seats.length),
 )
 </script>
 
@@ -46,9 +57,15 @@ const seats = computed(() =>
       <UiStatCard label="Нужна проверка" :value="awaiting" hint="сессий закончили время" />
     </StatGrid>
     <div class="shift__columns">
-      <UiPanel :eyebrow="`Зал / ${catalog.workstations.length} мест`" title="Схема компьютеров">
+      <UiPanel :eyebrow="`Клуб / ${catalog.workstations.length} мест`" title="Схема компьютеров">
         <template #actions><ArrowLink to="/equipment">Управлять</ArrowLink></template>
-        <UiSeatMap :seats="seats" label="SHIFT / Игровой зал" />
+        <UiSeatMap
+          v-for="hall in halls"
+          :key="hall.id"
+          class="shift__map"
+          :seats="hall.seats"
+          :label="hall.name"
+        />
         <p v-if="awaiting" class="shift__attention">
           Мигающие места: оплаченное время закончилось — проверьте и завершите сессию.
         </p>
@@ -83,6 +100,9 @@ const seats = computed(() =>
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 20px;
+}
+.shift__map {
+  min-height: 0;
 }
 .shift__booking {
   display: flex;

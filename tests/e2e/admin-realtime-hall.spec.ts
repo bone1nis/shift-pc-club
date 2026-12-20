@@ -10,6 +10,20 @@ async function loginAdmin(page: Page) {
   await expect(page).toHaveURL(/\/admin\/$/)
 }
 
+test('seats with matching coordinates in different halls do not overlap', async ({ page }) => {
+  await loginAdmin(page)
+  const arena = page.getByRole('button', { name: /^PC-01,/ })
+  const vip = page.getByRole('button', { name: /^VIP-01,/ })
+  await expect(arena).toBeVisible()
+  await expect(vip).toBeVisible()
+  const a = await arena.boundingBox()
+  const b = await vip.boundingBox()
+  if (!a || !b) throw new Error('Не найдены места Арены и VIP')
+  expect(
+    a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y,
+  ).toBe(true)
+})
+
 // Заселение во второй вкладке появляется на карте зала в первой без перезагрузки (раньше 30 с опроса).
 test('session started in one tab shows up in another tab without reload', async ({
   browser,
